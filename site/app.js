@@ -2558,6 +2558,17 @@ async function renderTooltip(id, wiki) {
 // Wowhead's WoW Forever database: item pages describe the item as it exists in Forever.
 const wikiUrl = id => `https://www.wowhead.com/forever/item=${baseOf(id)}${isVariant(id) ? `?bonus=${bonusOf(id)}` : ""}`;
 
+// What a vendor pays for one, under the item's name (vendor.json: copper, 0 = vendors don't buy it, missing = not
+// looked up yet), and the houses where the lowest buyout is under that: buy there, sell to a vendor.
+function vendorLine(id, r) {
+  const v = state.vendor?.[String(baseOf(id))];
+  if (v == null) return `<div class="meta vendor-line">Vendor price <span class="dim" title="Vendor prices are looked up a few hundred items per hourly update, most-listed first">not looked up yet</span></div>`;
+  if (!v) return `<div class="meta vendor-line">Vendors don't buy this item</div>`;
+  const under = state.houses.filter(h => r.per[h.idx] && r.per[h.idx][0] > 0 && r.per[h.idx][0] < v);
+  return `<div class="meta vendor-line" title="What any vendor pays you for one">Vendor pays <b>${money(v)}</b> each${under.map(h =>
+    ` · <span class="good" title="${esc(`Lowest buyout ${moneyText(r.per[h.idx][0])}: buy it and sell it to a vendor`)}">${esc(h.name)} lowest buyout is ${money(v - r.per[h.idx][0])} below vendor</span>`).join("")}</div>`;
+}
+
 // keep: a live update redrawing the open window: its scroll and chart zoom stay as they were.
 async function openDetail(id, { keep = false } = {}) {
   const dlg = document.getElementById("detail");
@@ -2588,7 +2599,8 @@ async function openDetail(id, { keep = false } = {}) {
   body.innerHTML = `
     <div class="detail-head"><a class="wiki-icon" href="${wiki}" target="_blank" rel="noopener noreferrer" title="Open ${esc(r.name)} on Wowhead (WoW Forever database)" aria-label="Open ${esc(r.name)} on Wowhead, WoW Forever database, in a new tab">${r.icon ? `<img src="${esc(r.icon)}" alt="">` : `<span class="noicon"></span>`}</a>
       <div><h2 id="detail-title" class="q-${esc(r.quality)}">${esc(r.name)}${r.combined ? ` <span class="dim all-sfx">· all suffixes</span>` : ""}</h2>
-        <div class="meta">${idText}${sub ? " · " + esc(sub) : ""} · ${units.toLocaleString()} units in <span class="market-tag-inline" title="${esc(state.houses.map(houseTitle).join("\n"))}">${esc(marketLabel())}</span> · <a class="wiki-link" href="${wiki}" target="_blank" rel="noopener noreferrer">Wowhead ↗</a></div></div>
+        <div class="meta">${idText}${sub ? " · " + esc(sub) : ""} · ${units.toLocaleString()} units in <span class="market-tag-inline" title="${esc(state.houses.map(houseTitle).join("\n"))}">${esc(marketLabel())}</span> · <a class="wiki-link" href="${wiki}" target="_blank" rel="noopener noreferrer">Wowhead ↗</a></div>
+        ${vendorLine(id, r)}</div>
       <span class="detail-star">${r.combined ? "" : logBtn({ auto: 1, item: id }, "+ Log trade")}${starBtn(id, true)}</span></div>
     ${isVariant(id) ? `<p class="note variant-back">${bonusOf(id) ? "This suffix only." : "Only listings without a suffix."} <a href="#" data-open="${baseOf(id)}">Compare every suffix of ${esc(info?.[0] || "this item")} ›</a></p>`
       : r.combined ? `<p class="note variant-back">Every suffix combined. Prices, search and the side panels list each suffix on its own; pick one below.</p>` : ""}
