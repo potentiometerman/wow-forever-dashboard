@@ -1150,7 +1150,7 @@ function squarify(vals, x, y, w, h) {
 function secColor(c) {
   const t = Math.max(-1, Math.min(1, (c ?? 0) / 6));
   const mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
-  return `rgb(${t >= 0 ? mix([42, 42, 42], [31, 157, 91], t) : mix([42, 42, 42], [179, 38, 45], -t)})`;
+  return `rgb(${t >= 0 ? mix([30, 38, 56], [26, 158, 102], t) : mix([30, 38, 56], [198, 54, 68], -t)})`;
 }
 const secFit = (t, w, cw) => t.length * cw <= w ? t : w < cw * 4 ? "" : t.slice(0, Math.max(1, Math.floor(w / cw) - 1)) + "…";
 const secGold = c => { const g = c / 10000; return g >= 1e6 ? `${(g / 1e6).toFixed(2)}M g` : g >= 1e4 ? `${(g / 1e3).toFixed(1)}k g` : moneyShort(c); };
@@ -1326,6 +1326,7 @@ function sectorTape() {
 }
 function renderTicker() {
   const el = document.getElementById("ticker");
+  if (!el) return;
   const secs = sectorTape(), basis = state.liq ? "traded a day" : "listed";
   const capText = c => { const g = c / 10000; return g >= 1e6 ? `${(g / 1e6).toFixed(1)}M g` : g >= 1e3 ? `${(g / 1e3).toFixed(1)}k g` : moneyShort(c); };
   const run = secs.map(sec =>
@@ -3753,8 +3754,8 @@ document.querySelectorAll("[data-tip]").forEach(e => { e.title = CHART_TIPS[e.da
 // Cells are { hour: UTC hour index, v: fraction } laid out as local date (rows) x local hour of day (columns).
 function heatColor(v, scale) {
   if (v == null) return "transparent";
-  const t = Math.max(-1, Math.min(1, v / scale)), a = [0x2b, 0x2a, 0x26];
-  const b = t >= 0 ? [0xe0, 0xb3, 0x41] : [0x4f, 0x86, 0xe0];   // gold = up, blue = down, gray = flat
+  const t = Math.max(-1, Math.min(1, v / scale)), a = [0x1e, 0x26, 0x38];
+  const b = t >= 0 ? [0xf5, 0xb8, 0x41] : [0x5e, 0xa1, 0xff];   // gold = up, blue = down, slate = flat
   const k = Math.abs(t);
   return `rgb(${a.map((c, i) => Math.round(c + (b[i] - c) * k)).join(",")})`;
 }
@@ -3802,7 +3803,7 @@ function heatGrid(cells, { label, compact = false, kind = "pct", tip = null, min
 // Sales: dark gray (scanned, none sold) up to green; unscanned hours stay empty.
 function salesColor(v, scale) {
   if (v == null) return "transparent";
-  const k = Math.sqrt(Math.max(0, Math.min(1, v / scale))), a = [0x2b, 0x2a, 0x26], b = [0x5c, 0xc9, 0x8a];
+  const k = Math.sqrt(Math.max(0, Math.min(1, v / scale))), a = [0x1e, 0x26, 0x38], b = [0x34, 0xd3, 0x99];
   return `rgb(${a.map((c, i) => Math.round(c + (b[i] - c) * k)).join(",")})`;
 }
 function itemHeatCells(e, mode) {
