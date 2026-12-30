@@ -1,4 +1,6 @@
-# WoW Forever auction prices
+# WoW Forever auction prices: US PvP realms
+
+> **This dashboard is for the PvP server (US).** Prices come from the PvP auction houses only: Horde, Alliance and Blackwater. For Normal (PvE) realms, use the [original dashboard](https://trenkost.github.io/wow-forever-dashboard/).
 
 A free, self-updating price dashboard for **World of Warcraft: Forever** (US, PvP ruleset). Every hour a GitHub Actions job pulls the Horde, Alliance and Blackwater (neutral) auction houses from Blizzard's Game Data API, turns the raw listings into per-item prices, and publishes a static dashboard on GitHub Pages.
 
