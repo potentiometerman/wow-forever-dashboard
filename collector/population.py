@@ -626,7 +626,7 @@ def main(argv=None):
     ap.add_argument("--profiles", type=int, default=15000, help="profile checks a day")
     ap.add_argument("--rate", type=float, default=8.0, help="Blizzard calls a second (limit 10)")
     ap.add_argument("--workers", type=int, default=8)
-    ap.add_argument("--pages-url", default=os.environ.get("PAGES_URL", "https://trenkost.github.io/wow-forever-dashboard"),
+    ap.add_argument("--pages-url", default=os.environ.get("PAGES_URL", "https://potentiometerman.github.io/wow-forever-dashboard"),
                     help="live site, to find the sync server holding the admin window's aotc references")
     ap.add_argument("--refs-api", default=None, help="sync server address (default: from the live site's sync.json)")
     ap.add_argument("--seed-guilds", type=int, default=1000, help="WoWCensus-listed guilds whose rosters are read daily")

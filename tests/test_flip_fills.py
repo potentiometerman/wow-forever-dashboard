@@ -15,7 +15,7 @@ class Fills(unittest.TestCase):
         self.scanned = set(self.hours)
 
     def sim(self, test):
-        return ff.simulate(self.hours, self.low, self.units, self.sold, self.scanned, 0, 50, 100, "114", 0, test)
+        return ff.simulate(self.hours, self.low, self.units, self.sold, self.scanned, 0, 50, 100, "113", 0, test)
 
     def test_old_counts_the_expiry_as_a_fill(self):
         self.assertEqual(self.sim("old")[1], 3)
@@ -31,7 +31,7 @@ class Fills(unittest.TestCase):
 
     def test_unsold_after_48h_is_dumped_and_loses_deposits(self):
         self.sold = {}
-        profit, hours = ff.simulate(self.hours, self.low, self.units, self.sold, self.scanned, 0, 50, 100, "114", 100, "new")
+        profit, hours = ff.simulate(self.hours, self.low, self.units, self.sold, self.scanned, 0, 50, 100, "113", 100, "new")
         self.assertIsNone(hours)
         # Two 24 h postings ran out (60 each lost) plus the one pulled at 48 h; dumped at 0.99 x 120.
         self.assertAlmostEqual(profit, 120 * 0.99 * 0.95 - 50 - 3 * 60)

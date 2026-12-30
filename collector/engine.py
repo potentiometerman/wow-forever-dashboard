@@ -32,7 +32,7 @@ NOTES_PATH = Path(__file__).with_name("invest_notes.json")
 WINDOW = 264           # hours of history read per item: 7-day windows, 3 days back, plus smoothing
 FFILL = 6              # an hour without a point keeps the last price for up to 6 hours (as in training)
 RESET_HOUR = 135       # weekly reset: Tuesday 15:00 UTC, in hours from Thursday 00:00 (epoch hour 0)
-HOUSE_CODE = {114: 0, 111: 1, 117: 2}
+HOUSE_CODE = {114: 0, 111: 1, 117: 2, 113: 0, 110: 1, 116: 2}   # Normal, then PvP houses
 CATS = ["consumable", "material", "speculative", "recipe", "gear", "cosmetic", "vendor trash",
         "crates & writs", "quest", "bags", "other"]
 QUALITY = {"POOR": 0, "COMMON": 1, "UNCOMMON": 2, "RARE": 3, "EPIC": 4, "LEGENDARY": 5}

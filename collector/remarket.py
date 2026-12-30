@@ -136,7 +136,7 @@ def main() -> int:
     ap.add_argument("--rate", type=float, default=100, help="requests per minute (Umbral's cap is 200)")
     ap.add_argument("--base-url", default=os.environ.get("PAGES_URL"))
     ap.add_argument("--region", default=os.environ.get("REGION", "us"))
-    ap.add_argument("--houses", default=os.environ.get("HOUSES", "114:Horde,111:Alliance,117:Blackwater"))
+    ap.add_argument("--houses", default=os.environ.get("HOUSES", "113:Horde,110:Alliance,116:Blackwater"))
     args = ap.parse_args()
 
     d = Path(args.dir)

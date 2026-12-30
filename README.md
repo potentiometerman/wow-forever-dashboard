@@ -1,10 +1,12 @@
 # WoW Forever auction prices
 
-A free, self-updating price dashboard for **World of Warcraft: Forever** (US, Normal ruleset). Every hour a GitHub Actions job pulls the Horde, Alliance and Blackwater (neutral) auction houses from Blizzard's Game Data API, turns the raw listings into per-item prices, and publishes a static dashboard on GitHub Pages.
+A free, self-updating price dashboard for **World of Warcraft: Forever** (US, PvP ruleset). Every hour a GitHub Actions job pulls the Horde, Alliance and Blackwater (neutral) auction houses from Blizzard's Game Data API, turns the raw listings into per-item prices, and publishes a static dashboard on GitHub Pages.
 
-**Dashboard:** https://trenkost.github.io/wow-forever-dashboard/
+**Dashboard:** https://potentiometerman.github.io/wow-forever-dashboard/
 
 Costs nothing: the repo is public, so Actions minutes and Pages hosting are free.
+
+Forked from [Trenkost/wow-forever-dashboard](https://github.com/Trenkost/wow-forever-dashboard), which tracks the Normal ruleset. The pricing engine and flip grades were fitted on Normal-ruleset prices.
 
 ## What it shows
 
@@ -56,7 +58,7 @@ The workflow runs again by itself when `sync-worker/` changes. If the token is m
 
 The site sends cookieless visitor stats to [Umami Cloud](https://cloud.umami.is) (site id in `site/index.html`). Each F-key tab counts as its own page (`/wow-forever-dashboard/invest` and so on) and opening an item window sends an "Item opened" event with the item's name. Nothing from the watchlist, portfolio, trades or sync code is sent.
 
-To see the stats inside the dashboard, open `https://trenkost.github.io/wow-forever-dashboard/#admin` and enter the admin passcode. Nothing on the site links there. The window shows Umami's share page for the site, and the share link comes from the sync server, which only hands it out with the right passcode (10 wrong tries per 10 minutes per visitor), so it never appears in the page source. Unlocking also stops Umami counting that browser's own visits. This works on Umami's free plan, which has no API access. One-time setup, after the sync server above is set up:
+To see the stats inside the dashboard, open `https://potentiometerman.github.io/wow-forever-dashboard/#admin` and enter the admin passcode. Nothing on the site links there. The window shows Umami's share page for the site, and the share link comes from the sync server, which only hands it out with the right passcode (10 wrong tries per 10 minutes per visitor), so it never appears in the page source. Unlocking also stops Umami counting that browser's own visits. This works on Umami's free plan, which has no API access. One-time setup, after the sync server above is set up:
 
 1. In Umami Cloud: open the website's *Edit* / settings page, turn on *Share URL*, and copy the link.
 2. In this repo: *Settings → Secrets and variables → Actions*, add `UMAMI_SHARE_URL` (the link) and `ADMIN_PASSCODE` (a long passcode of your choice).
@@ -72,7 +74,7 @@ The dashboard's own history starts from its first run. To fill in the time befor
 
 Our sales numbers come from comparing hourly snapshots, so a house needs a few days of tracking first. Until a house has 72 hours of its own data in the last 7 days, tracked items use outside figures where we have them, tagged by source on the page (`collector/sales_seed.py`); every other item uses our own snapshots, however short:
 
-- **WoWAuctions** (Alliance and Horde, WoW Forever Normal, per house): units sold and expired over the last 7 days plus WoWAuctions' market value, from the public item pages of tracked items (the Invest tab's items, then the most-listed items, 150 in all). At most 25 pages per house per run, 3 seconds apart, each item once a day. Credit in the footer.
+- **WoWAuctions** (Alliance and Horde, WoW Forever PvP, per house): units sold and expired over the last 7 days plus WoWAuctions' market value, from the public item pages of tracked items (the Invest tab's items, then the most-listed items, 150 in all). At most 25 pages per house per run, 3 seconds apart, each item once a day. Credit in the footer.
 - **TSM figures are not used** (since Dec 11 2026). Umbral Market serves TradeSkillMaster's region values per item id without saying which game version they cover, and they don't match Forever (Fused Wiring: TSM 13s average sale, 56s market; every Forever house lists it at 1g 60s or more). Old TSM rows are removed on the next run.
 
 Sale prices are always this house's own once we've seen 3 sales there; an outside price more than 3x from the current listing value is ignored.
@@ -130,7 +132,7 @@ GitHub Actions (hourly) ──▶ collector/collect.py ──▶ site/data/*.jso
 | Professions | `GET /data/wow/profession/index`, `/profession/{id}`, `/profession/{id}/skill-tier/{tier}` (`static-forever-us`) |
 | Recipe | `GET /data/wow/recipe/{id}?namespace=static-forever-us` |
 
-Houses for the Normal ruleset: **114 Horde, 111 Alliance, 117 Blackwater**. Change `RULESET` and `HOUSES` in `.github/workflows/update.yml` to track other rulesets (PvP: 113/110/116, RP: 120/119/121, RP-PvP: 124/123/125).
+Houses for the PvP ruleset: **113 Horde, 110 Alliance, 116 Blackwater** (`RULESET` 1). To track another ruleset, change `RULESET` and `HOUSES` in the workflows, `HOUSES`, `CUT` and `DEPOSIT_24H` in `collector/flip_fills.py`, and `HOUSE_CODE` in `collector/engine.py` (Normal: ruleset 2, 114/111/117; RP: 3, 120/119/121; RP-PvP: 15, 124/123/125).
 
 ## Caveats
 

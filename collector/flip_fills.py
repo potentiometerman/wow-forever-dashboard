@@ -45,10 +45,10 @@ import statistics as st
 import sys
 import urllib.request
 
-SITE = "https://trenkost.github.io/wow-forever-dashboard/data/"
-HOUSES = {"114": "Horde", "111": "Alliance", "117": "Blackwater"}
-CUT = {"114": 0.05, "111": 0.05, "117": 0.15}
-DEPOSIT_24H = {"114": 0.6, "111": 0.6, "117": 3.0}   # share of vendor price per 24 h posting
+SITE = "https://potentiometerman.github.io/wow-forever-dashboard/data/"
+HOUSES = {"113": "Horde", "110": "Alliance", "116": "Blackwater"}
+CUT = {"113": 0.05, "110": 0.05, "116": 0.15}
+DEPOSIT_24H = {"113": 0.6, "110": 0.6, "116": 3.0}   # share of vendor price per 24 h posting
 LISTING_HOURS = 24
 MAX_HOLD = 48
 GEAR = {"Weapon", "Armor"}

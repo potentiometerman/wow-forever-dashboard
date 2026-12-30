@@ -25,7 +25,7 @@ from collections import defaultdict
 from pathlib import Path
 from urllib.request import urlopen
 
-LIVE = "https://trenkost.github.io/wow-forever-dashboard/data"
+LIVE = "https://potentiometerman.github.io/wow-forever-dashboard/data"
 MIN_SALES = 20        # an item needs this many sales in a house for part 2
 CUT_WAR = 0.5         # share of cheapest listings undercut within an hour
 CUT0 = 7 + 6          # first undercut bucket in a daily velocity row

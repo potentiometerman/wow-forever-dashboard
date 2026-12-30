@@ -830,11 +830,11 @@ function marketLabel() {
   const region = String(state.meta?.region || "us").toUpperCase(), rs = RULESETS[state.meta?.ruleset] || `Ruleset ${state.meta?.ruleset ?? "?"}`;
   return `${region} · ${rs} · ${marketName(state.houses)}`;
 }
-// Top right: region and ruleset. The collector scans one (US · Normal), so it is the only choice for now.
+// Top right: region and ruleset. The collector scans one (US · PvP), so it is the only choice for now.
 function initRealm() {
   const sel = document.getElementById("realm");
   const region = String(state.meta?.region || "us").toUpperCase(), rs = RULESETS[state.meta?.ruleset] || `Ruleset ${state.meta?.ruleset ?? "?"}`;
-  sel.innerHTML = `<option value="${esc(state.meta?.region || "us")}-${state.meta?.ruleset ?? 2}">${esc(region)} · ${esc(rs)}</option>`;
+  sel.innerHTML = `<option value="${esc(state.meta?.region || "us")}-${state.meta?.ruleset ?? 1}">${esc(region)} · ${esc(rs)}</option>`;
   sel.title = `Prices on every tab come from the ${region} region, ${rs} ruleset: ` + state.allHouses.map(h => `${h.name} (house ${h.id})`).join(", ") +
     ". Only this one is collected right now.";
   const status = document.getElementById("status"), t = state.latest.updatedAt || state.meta.updatedAt;
@@ -3837,10 +3837,10 @@ function renderMarketHeat() {
 // this house's last 7 days; "tsm" = TradeSkillMaster's US region figures via Umbral Market.
 const SEED_MIN_HOURS = 72;
 const SEED_SRC = {
-  wa: { short: "WoWAuctions", tip: "WoWAuctions.net, WoW Forever Normal, this house, last 7 days" },
+  wa: { short: "WoWAuctions", tip: "WoWAuctions.net, WoW Forever PvP, this house, last 7 days" },
   tsm: { short: "TSM", tip: "TradeSkillMaster US region figures, via Umbral Market (average for one house; the same for every house)" },
   tsm_s: { short: "TSM · split", tip: "TradeSkillMaster's US region figure (via Umbral Market), split between houses by each house's share of the sales we've seen ourselves" },
-  seed: { short: "WA", tip: "WoWAuctions (WoW Forever Normal, this house) for tracked items; our own snapshots for the rest" },
+  seed: { short: "WA", tip: "WoWAuctions (WoW Forever PvP, this house) for tracked items; our own snapshots for the rest" },
 };
 function seedTag(src) {
   const s = SEED_SRC[src];
@@ -3883,7 +3883,7 @@ function velocityStats(e, hid) {
   };
 }
 function num1(v) { return v == null ? `<span class="dim">–</span>` : v >= 100 ? Math.round(v).toLocaleString() : v.toFixed(1); }
-// Seeds are WoWAuctions rows (WoW Forever Normal, this house); TSM figures are no longer used
+// Seeds are WoWAuctions rows (WoW Forever PvP, this house); TSM figures are no longer used
 // (not Forever-specific). Where we've seen a few sales in this house, our own sale price and
 // sell-through win over the seed's.
 const OWN_RATE_MIN_SALES = 3;
@@ -3946,7 +3946,7 @@ function velocityPanel(hist) {
   return `<div class="scroll"><table class="grid vel"><thead><tr><th></th>${state.houses.map(h => `<th class="num" title="${esc(houseTitle(h))}">${swatch(h)}${esc(h.name)}</th>`).join("")}</tr></thead>
     <tbody>${rows.map(([label, tip, f]) => `<tr><th scope="row" title="${esc(tip)}">${label}</th>${cell(f, label)}</tr>`).join("")}</tbody></table></div>
     <p class="note">Based on ${hrs.map((n, i) => `${n} h in ${esc(state.houses[i].name)}`).join(", ")} of snapshots. Hourly snapshots miss anything listed and bought within the same hour, so sales are a floor.${per.some(x => x?.seed)
-      ? ` Houses with under ${SEED_MIN_HOURS} h show outside sales figures instead, tagged by source, until our own tracking takes over: WoWAuctions (WoW Forever Normal, that house, last 7 days). Its sale price and sell-through give way to our own once we've seen a few sales in that house.` : ""}</p>`;
+      ? ` Houses with under ${SEED_MIN_HOURS} h show outside sales figures instead, tagged by source, until our own tracking takes over: WoWAuctions (WoW Forever PvP, that house, last 7 days). Its sale price and sell-through give way to our own once we've seen a few sales in that house.` : ""}</p>`;
 }
 function listingsPanel(hist, r) {
   const cols = state.houses.map(h => {
@@ -4002,7 +4002,7 @@ function renderMarket() {
       <div><div class="sub">Units per day</div><div class="big">${Math.round(units).toLocaleString()}</div></div></div>
       ${top ? `<div class="sub">Top by gold${seedTag("seed")}</div>${top.slice(0, 5).map(([id, v, u]) =>
         `<div class="mini" data-open="${id}"><span class="name">${esc(name0(id))}</span><span class="val">${gold(v)}/day <span class="dim">${u >= 100 ? Math.round(u).toLocaleString() : u} sold</span></span></div>`).join("")}` : ""}
-      <p class="note">${seeds.length === ids.length ? "" : "Some houses only. "}From WoWAuctions sales figures (WoW Forever Normal, that house) until we have our own tracking.</p>`;
+      <p class="note">${seeds.length === ids.length ? "" : "Some houses only. "}From WoWAuctions sales figures (WoW Forever PvP, that house) until we have our own tracking.</p>`;
   })();
   if (!m || !m.days || !Object.keys(m.days).length) {
     el.innerHTML = seedBlock || `<div class="empty">Starts after two hourly updates with velocity tracking.</div>`;
