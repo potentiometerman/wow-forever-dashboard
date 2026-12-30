@@ -28,6 +28,16 @@ class Vendor(unittest.TestCase):
         out = vendor.near({"5": 100, "6": 0, "8": 50}, [hist, vhist], [113, 110])   # 6: no sell price, 7: unknown
         self.assertEqual(out, {"113": {"5": [[80, 3], [100, 2], [125, 4]]}, "110": {"5:12": [[90, 1]]}})
 
+    def test_avg7_weights_days_and_drops_old_points(self):
+        hour = 100 * 24 + 5
+        e = {"h": [[hour, 1, 200, 5, 1], [hour - 1, 1, 100, 5, 1], [hour - 168, 1, 9999, 5, 1]],
+             "d": [[99, 1, 50, 5, 24], [92, 1, 9999, 5, 24]]}
+        self.assertEqual(vendor.avg7(e, hour), round((200 + 100 + 50 * 24) / 26))
+        self.assertIsNone(vendor.avg7({}, hour))
+        near = {"113": {"5": [[80, 3]]}, "110": {}}
+        self.assertEqual(vendor.near_avg(near, [{0: {"5": {"113": e, "110": e}, "6": {"113": e}}}], hour),
+                         {"113": {"5": 58}, "110": {}})
+
     def test_seed_loads_and_live_wins(self):
         p = vendor.with_seed({"2589": 99})
         self.assertEqual(p["2589"], 99)

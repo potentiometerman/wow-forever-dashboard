@@ -87,6 +87,28 @@ def near(prices: dict, histories: list[dict], house_ids: list[int]) -> dict:
     return out
 
 
+def avg7(entry: dict, hour: int) -> int | None:
+    """Average market value over the last 7 days for one house's history entry: hourly points count one
+    hour each, daily ones ([day, min, market, units, hours], including the backfill) their hours."""
+    pts = [(p[2], 1) for p in entry.get("h") or [] if hour - 168 < p[0] <= hour]
+    pts += [(p[2], p[4] or 1) for p in entry.get("d") or [] if hour // 24 - 7 <= p[0] <= hour // 24]
+    pts = [(m, w) for m, w in pts if m]
+    return round(sum(m * w for m, w in pts) / sum(w for _, w in pts)) if pts else None
+
+
+def near_avg(near_rows: dict, histories: list[dict], hour: int) -> dict:
+    """avg7 for every row of near(): {house: {item or variant key: copper}}."""
+    out: dict[str, dict] = {h: {} for h in near_rows}
+    for history in histories:
+        for shard in history.values():
+            for key, entry in shard.items():
+                for h, rows in near_rows.items():
+                    a = avg7(entry.get(h) or {}, hour) if key in rows else None
+                    if a is not None:
+                        out[h][key] = a
+    return out
+
+
 def fill(prices: dict, ids: list[int], fetch, sleep, delay: float) -> int:
     """fetch(item_id) -> parsed tooltip payload; raises to stop the batch. Returns prices added."""
     got = 0

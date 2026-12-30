@@ -2491,7 +2491,7 @@ function renderEnginePanel(id) {
 // F3's Near vendor price list: items whose lowest buyout is under, at or a little over what a vendor pays. Bought
 // under it, they sell to a vendor at a sure profit (no cut, no deposit); just over it, the vendor price limits the loss.
 // Units come from near_vendor.json (collector/vendor.py near): every listing up to 25% over the vendor price.
-const NV_OVER = { "0": "Below vendor only", "5": "Up to 5% over", "10": "Up to 10% over", "25": "Up to 25% over" };
+const NV_OVER = { "0": "Below vendor only", "5": "Up to 5% above", "10": "Up to 10% above", "25": "Up to 25% above" };
 function nvOver() {
   let k = null;
   try { k = localStorage.getItem("nearVendorOver"); } catch (e) {}
@@ -2519,41 +2519,84 @@ function nearVendorRows(over, pick) {
       if ((pick !== "any" && String(h.id) !== pick) || !(low > 0) || (over ? low > v * (1 + over / 100) : low >= v)) continue;
       const lv = state.nearVendor?.houses?.[String(h.id)]?.[String(r.id)];
       const sum = (f, g) => lv ? lv.filter(f).reduce((a, l) => a + g(l), 0) : null;
-      rows.push({ r, h, v, low, doubt, diff: v - low, pct: low / v - 1,
+      rows.push({ r, h, v, low, doubt, avg: state.nearVendor?.avg7?.[String(h.id)]?.[String(r.id)] ?? null, diff: v - low, pct: low / v - 1,
         units: sum(l => over ? l[0] <= v * (1 + over / 100) : l[0] < v, l => l[1]),
         under: sum(l => l[0] < v, l => l[1]), profit: sum(l => l[0] < v, l => l[1] * (v - l[0])) });
     }
   }
-  // Under vendor price first, most total profit on top; then the rest, closest to it first; doubtful prices last.
-  return rows.sort((a, b) => a.doubt - b.doubt || (b.diff > 0) - (a.diff > 0) || (a.diff > 0 ? (b.profit ?? b.diff) - (a.profit ?? a.diff) : a.pct - b.pct));
+  // Under vendor price first, most total profit on top; then the rest, closest to it first (by whole percent, most units first); doubtful prices last.
+  return rows.sort((a, b) => a.doubt - b.doubt || (b.diff > 0) - (a.diff > 0) || (a.diff > 0 ? (b.profit ?? b.diff) - (a.profit ?? a.diff) : Math.floor(a.pct * 100) - Math.floor(b.pct * 100) || (b.units ?? 0) - (a.units ?? 0)));
 }
+// Every word typed must be in the item's name, category, type or id.
+function nvMatch(r, words) {
+  const t = `${r.name} ${r.cls} ${r.sub} ${r.id}`.toLowerCase();
+  return words.every(w => t.includes(w));
+}
+const NV_SHORT = 15, NV_LONG = 500;  // rows per group before and after "Show all"
 function renderNearVendor() {
   const el = document.getElementById("near-vendor");
   if (!el) return;
-  const k = nvOver(), rows = nearVendorRows(+k, document.getElementById("spread-house")?.value || "any");
-  const sure = rows.filter(x => !x.doubt), below = sure.filter(x => x.diff > 0).length, odd = rows.length - sure.length;
-  el.innerHTML = `<h3 class="panel-head" title="Buy at the lowest buyout and sell to any vendor: no auction cut and no deposit">Near vendor price <span>${below} below · ${sure.length - below} at or just over${odd ? ` · ${odd} doubtful` : ""}</span></h3>
-    <div class="controls"><label>Show <select id="nv-over">${Object.entries(NV_OVER).map(([o, t]) => `<option value="${o}"${o === k ? " selected" : ""}>${t}</option>`).join("")}</select></label></div>
-    <div class="scroll"><table class="grid" id="near-vendor-table"><thead><tr><th>Item</th><th>House</th>
-      <th class="num" title="The lowest buyout now, for one">Buyout</th><th class="num" title="What any vendor pays you for one">Vendor pays</th>
-      <th class="num" title="Vendor price minus the lowest buyout, for one">Difference</th><th class="num" title="Lowest buyout against the vendor price">vs vendor</th>
-      <th class="num" title="Units listed within the range picked in Show">Units</th>
-      <th class="num" title="Buying every unit listed under the vendor price and selling them all to a vendor">Profit</th></tr></thead><tbody>
-      ${rows.slice(0, state.nvAll ? 500 : 20).map(x => `<tr data-id="${x.r.id}"${x.doubt ? ` class="illiquid" title="${esc(NV_DOUBT_TIP)}"` : ""}><td>${itemCell(x.r)}${x.doubt ? ` <span class="call bad">Check price</span>` : ""}</td><td>${swatch(x.h)}${esc(x.h.name)}</td>
-        <td class="num">${money(x.low)}</td><td class="num">${money(x.v)}</td>
-        <td class="num ${x.diff > 0 && !x.doubt ? "good" : "dim"}">${x.diff > 0 ? "+" : x.diff < 0 ? "−" : ""}${money(Math.abs(x.diff))}</td>
-        <td class="num ${x.diff > 0 && !x.doubt ? "good" : "dim"}">${x.diff ? `${Math.abs(x.pct) < 0.01 ? "&lt;1" : (Math.abs(x.pct) * 100).toFixed(0)}% ${x.diff > 0 ? "below" : "over"}` : "same"}</td>
-        <td class="num">${x.units == null ? `<span class="dim">–</span>` : x.units.toLocaleString()}</td>
-        <td class="num ${x.profit > 0 && !x.doubt ? "good" : "dim"}"${x.profit > 0 && !x.doubt ? ` title="${esc(`${x.under.toLocaleString()} units listed under the vendor price`)}"` : ""}>${x.profit > 0 && !x.doubt ? `+${money(x.profit)}` : "–"}</td></tr>`).join("") ||
-        `<tr><td colspan="8" class="dim">Nothing listed near vendor price in these houses right now.</td></tr>`}</tbody></table></div>
-    ${rows.length > 20 && !state.nvAll ? `<button type="button" class="fk" id="nv-more">Show all ${rows.length}</button>` : ""}
-    <p class="note">Vendor prices are known for ${Object.keys(state.vendor || {}).length.toLocaleString()} items so far; each hourly update looks up more. Cheap listings go fast, so check the price in game first.${odd ? " <b>Check price</b>: lots sit unsold far under the listed vendor price, so that price is probably wrong. Test with one first." : ""}</p>`;
-  document.getElementById("nv-over").onchange = e => {
-    try { localStorage.setItem("nearVendorOver", e.target.value); } catch (err) {}
-    renderNearVendor();
+  if (!document.getElementById("nv-q")) {  // built once, so typing keeps its place while the rows redraw
+    el.innerHTML = `<h3 class="panel-head" title="Buy at the lowest buyout and sell to any vendor: no auction cut and no deposit">Near vendor price <span id="nv-count"></span></h3>
+      <div class="controls"><label>Search <input id="nv-q" type="search" placeholder="Name or type, e.g. sword" autocomplete="off"></label>
+        <label>Show <select id="nv-over">${Object.entries(NV_OVER).map(([o, t]) => `<option value="${o}">${t}</option>`).join("")}</select></label></div>
+      <div class="scroll"><table class="grid" id="near-vendor-table"><thead><tr><th data-nvsort="name">Item</th><th data-nvsort="house">House</th>
+        <th class="num" data-nvsort="low" title="The lowest buyout now, for one">Buyout</th><th class="num" data-nvsort="v" title="What any vendor pays you for one">Vendor</th>
+        <th class="num" data-nvsort="pct" title="Lowest buyout against the vendor price">vs vendor</th>
+        <th class="num" data-nvsort="avg" title="Average market value in this house over the last 7 days. Until sales build up it mostly reflects what sellers were asking">Avg 7d</th>
+        <th class="num" data-nvsort="units" title="Units listed within the range picked in Show">Units</th>
+        <th class="num" data-nvsort="profit" title="Buying every unit listed under the vendor price and selling them all to a vendor">Profit</th></tr></thead><tbody></tbody></table></div>
+      <p class="note" id="nv-note"></p>`;
+    document.getElementById("nv-over").value = nvOver();
+    document.getElementById("nv-over").onchange = e => {
+      try { localStorage.setItem("nearVendorOver", e.target.value); } catch (err) {}
+      renderNearVendor();
+    };
+    document.getElementById("nv-q").oninput = renderNearVendor;
+    el.addEventListener("click", e => {
+      const b = e.target.closest("[data-nv-more]");
+      const th = e.target.closest("th[data-nvsort]");
+      if (th) {  // sorts inside each group; a second click reverses it
+        const key = th.dataset.nvsort;
+        state.nvSort = { key, dir: state.nvSort?.key === key ? -state.nvSort.dir : ["name", "house"].includes(key) ? 1 : -1 };
+        renderNearVendor();
+      }
+      if (b) { (state.nvAll ||= {})[b.dataset.nvMore] = true; renderNearVendor(); }
+    });
+  }
+  const over = +document.getElementById("nv-over").value;
+  const words = document.getElementById("nv-q").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = nearVendorRows(over, document.getElementById("spread-house")?.value || "any").filter(x => nvMatch(x.r, words));
+  if (state.nvSort) {
+    const { key, dir } = state.nvSort, val = x => key === "name" ? x.r.name : key === "house" ? x.h.name : key === "pct" ? Math.abs(x.pct) : x[key];
+    rows.sort((a, b) => {
+      const p = val(a), n = val(b);
+      return p == null || n == null ? (p == null) - (n == null) : dir * (typeof p === "string" ? p.localeCompare(n) : p - n);
+    });
+  }
+  document.querySelectorAll("#near-vendor-table [data-nvsort]").forEach(th =>
+    th.setAttribute("aria-sort", state.nvSort?.key === th.dataset.nvsort ? (state.nvSort.dir > 0 ? "ascending" : "descending") : "none"));
+  const groups = [["below", "Below vendor price", rows.filter(x => !x.doubt && x.diff > 0)],
+    ["over", "Above vendor price", rows.filter(x => !x.doubt && x.diff < 0)],
+    ["same", "Exactly at vendor price", rows.filter(x => !x.doubt && x.diff === 0)],
+    ["odd", "Doubtful vendor price", rows.filter(x => x.doubt)]].filter(g => g[2].length);
+  const row = x => {
+    const good = x.diff > 0 && !x.doubt, gain = x.profit > 0 && !x.doubt;
+    return `<tr data-id="${x.r.id}"${x.doubt ? ` class="illiquid" title="${esc(NV_DOUBT_TIP)}"` : ""}><td>${itemCell(x.r)}${x.doubt ? ` <span class="call bad">Check price</span>` : ""}</td><td>${swatch(x.h)}${esc(x.h.name)}</td>
+      <td class="num">${money(x.low)}</td><td class="num">${money(x.v)}</td>
+      <td class="num ${good ? "good" : "dim"}" title="${esc(x.diff ? `${moneyText(Math.abs(x.diff))} ${x.diff > 0 ? "below" : "above"} the vendor price, each` : "Same as the vendor price")}">${x.diff ? `${Math.abs(x.pct) < 0.01 ? "&lt;1" : (Math.abs(x.pct) * 100).toFixed(0)}% ${x.diff > 0 ? "below" : "above"}` : "same"}</td>
+      <td class="num">${x.avg == null ? `<span class="dim">–</span>` : money(x.avg)}</td>
+      <td class="num">${x.units == null ? `<span class="dim">–</span>` : x.units.toLocaleString()}</td>
+      <td class="num ${gain ? "good" : "dim"}"${gain ? ` title="${esc(`${x.under.toLocaleString()} units listed under the vendor price`)}"` : ""}>${gain ? `+${money(x.profit)}` : "–"}</td></tr>`;
   };
-  const more = document.getElementById("nv-more");
-  if (more) more.onclick = () => { state.nvAll = true; renderNearVendor(); };
+  document.getElementById("nv-count").textContent = groups.map(([k, , g]) => `${g.length.toLocaleString()} ${{ below: "below", over: "above", same: "at vendor price", odd: "doubtful" }[k]}`).join(" · ");
+  document.querySelector("#near-vendor-table tbody").innerHTML = groups.map(([k, name, g]) => {
+    const max = state.nvAll?.[k] ? NV_LONG : NV_SHORT;
+    return `<tr class="nv-group"><th colspan="8" scope="colgroup">${name} <span class="dim">${g.length > max ? `first ${max} of ${g.length.toLocaleString()}` : g.length.toLocaleString()}</span>${
+      g.length > max ? state.nvAll?.[k] ? ` <span class="dim">· search to narrow it down</span>` : ` <button type="button" class="fk" data-nv-more="${k}">Show ${g.length > NV_LONG ? NV_LONG : "all"}</button>` : ""}</th></tr>` + g.slice(0, max).map(row).join("");
+  }).join("") || `<tr><td colspan="8" class="dim">${words.length ? "No items near vendor price match that search." : "Nothing listed near vendor price in these houses right now."}</td></tr>`;
+  document.getElementById("nv-note").innerHTML = `Vendor prices are known for ${Object.keys(state.vendor || {}).length.toLocaleString()} items so far; each hourly update looks up more. Cheap listings go fast, so check the price in game first.${
+    rows.some(x => x.doubt) ? " <b>Check price</b>: lots sit unsold far under the listed vendor price, so that price is probably wrong. Test with one first." : ""}`;
 }
 function renderEngineBuys() {
   const el = document.getElementById("engine-buys");
