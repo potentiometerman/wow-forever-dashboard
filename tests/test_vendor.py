@@ -38,6 +38,11 @@ class Vendor(unittest.TestCase):
         self.assertEqual(vendor.near_avg(near, [{0: {"5": {"113": e, "110": e}, "6": {"113": e}}}], hour),
                          {"113": {"5": 58}, "110": {}})
 
+    def test_avg7_skips_joke_prices(self):
+        days = lambda *m: {"d": [[100 - i, 1, x, 5, 24] for i, x in enumerate(m)]}
+        self.assertEqual(vendor.avg7(days(24, 25, 30, 31, 250000487), 2405), round((24 + 25 + 30 + 31) / 4))
+        self.assertEqual(vendor.avg7(days(100, 100, 100, 400), 2405), 175)  # a real jump still counts
+
     def test_seed_loads_and_live_wins(self):
         p = vendor.with_seed({"2589": 99})
         self.assertEqual(p["2589"], 99)

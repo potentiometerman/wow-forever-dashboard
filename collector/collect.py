@@ -1425,7 +1425,7 @@ def main() -> int:
         except Exception as e:
             print(f"Vendor prices stopped: {e}", file=sys.stderr)
     write_json(out / "vendor.json", prices)
-    try:  # listings near vendor price, for F3 (vendor.near)
+    try:  # listings near vendor price, for F9 (vendor.near)
         near = vendor.near(prices, [history, vhistory], house_ids)
         write_json(out / "near_vendor.json", {"hour": hour, "houses": near,
                                               "avg7": vendor.near_avg(near, [history, vhistory], hour)})

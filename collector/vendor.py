@@ -67,10 +67,11 @@ def todo(prices: dict, latest_items: dict, limit: int) -> list[int]:
 
 
 NEAR = 1.25   # keep price levels up to 25% over the vendor price
+JOKE = 5      # avg7 skips points over this many times the median: a few absurd listings (26c food at 25,000g)
 
 
 def near(prices: dict, histories: list[dict], house_ids: list[int]) -> dict:
-    """Listings at, under or a little over what a vendor pays, for F3's Near vendor price list:
+    """Listings at, under or a little over what a vendor pays, for F9's Near vendor price list:
     {house: {item or variant key: [[price, units], ...]}}, cheapest first. A suffix variant uses its
     base item's vendor price. Reads the current price levels ("l") in each history entry."""
     out: dict[str, dict] = {str(h): {} for h in house_ids}
@@ -89,11 +90,20 @@ def near(prices: dict, histories: list[dict], house_ids: list[int]) -> dict:
 
 def avg7(entry: dict, hour: int) -> int | None:
     """Average market value over the last 7 days for one house's history entry: hourly points count one
-    hour each, daily ones ([day, min, market, units, hours], including the backfill) their hours."""
+    hour each, daily ones ([day, min, market, units, hours], including the backfill) their hours.
+    Points over JOKE times the median are left out."""
     pts = [(p[2], 1) for p in entry.get("h") or [] if hour - 168 < p[0] <= hour]
     pts += [(p[2], p[4] or 1) for p in entry.get("d") or [] if hour // 24 - 7 <= p[0] <= hour // 24]
-    pts = [(m, w) for m, w in pts if m]
-    return round(sum(m * w for m, w in pts) / sum(w for _, w in pts)) if pts else None
+    pts = sorted((m, w) for m, w in pts if m)
+    if not pts:
+        return None
+    half, seen, median = sum(w for _, w in pts) / 2, 0, 0
+    for median, w in pts:
+        seen += w
+        if seen >= half:
+            break
+    pts = [(m, w) for m, w in pts if m <= JOKE * median]
+    return round(sum(m * w for m, w in pts) / sum(w for _, w in pts))
 
 
 def near_avg(near_rows: dict, histories: list[dict], hour: int) -> dict:

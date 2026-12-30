@@ -965,6 +965,7 @@ const live = {
     state.shards = {};  // item history shards gained an hour too
     renderPrices(); renderTicker(); renderGaps(); renderWatch(); renderMovers(); renderInvest(); renderMarket(); renderTrades();
     if (state.view === "flips") renderSpreads();
+    if (state.view === "vendor") renderNearVendor();
     if (state.view === "sectors") renderSectors();
     if (state.craft && !state.craft.missing) { state.craft = null; renderCraft(); }
     loadLate();
@@ -1022,6 +1023,7 @@ function setHouses(ids) {
   localStorage.removeItem("tabHouses");
   applyMarket(); rerenderAll();
   if (state.view === "flips") renderSpreads();
+  if (state.view === "vendor") renderNearVendor();
 }
 // After a market change: rebuild every house picker (they list only the chosen houses) and redraw.
 function rerenderAll() {
@@ -2372,7 +2374,6 @@ function fillSpreadHouse() {
 }
 const SPREAD_SIGNALS = { all: () => true, snipe: g => g.kind === "snipe", dip1: g => g.kind === "dip" && g.first, dip: g => g.kind === "dip" && !g.first, under: g => g.kind === "under", bid: g => g.kind === "bid" };
 function renderSpreads() {
-  renderNearVendor();
   renderEngineBuys();
   const side = document.getElementById("side-flips");
   buyWindow(document.getElementById("flip-window"), "flip");
@@ -2488,7 +2489,7 @@ function renderEnginePanel(id) {
     ${(sh => sh ? `<p class="note warn">Reset after a hotfix: ${esc(shockText(sh))}. The engine reads this item only from then on, with wider ranges for a week${(sh[4] || []).length ? `; no buy calls yet in ${esc(sh[4].map(h => state.allHouses.find(x => x.id === h)?.name || h).join(", "))}` : ""}.</p>` : "")(engineShock(baseOf(id)))}
     <p class="note">Settled prices, not the lowest listing: the 10th-percentile buyout over the day ending 1 or 3 days out.${engineBiasText()} Forecast from the ${state.engine.hour ? new Date(state.engine.hour * 3600e3).toLocaleString([], { hour: "numeric", minute: "2-digit", month: "short", day: "numeric" }) : "latest"} scan.</p>`;
 }
-// F3's Near vendor price list: items whose lowest buyout is under, at or a little over what a vendor pays. Bought
+// F9 Near vendor: items whose lowest buyout is under, at or a little over what a vendor pays. Bought
 // under it, they sell to a vendor at a sure profit (no cut, no deposit); just over it, the vendor price limits the loss.
 // Units come from near_vendor.json (collector/vendor.py near): every listing up to 25% over the vendor price.
 const NV_OVER = { "0": "Below vendor only", "5": "Up to 5% above", "10": "Up to 10% above", "25": "Up to 25% above" };
@@ -2518,8 +2519,9 @@ function nearVendorRows(over, pick) {
       const low = r.per[h.idx]?.[0];
       if ((pick !== "any" && String(h.id) !== pick) || !(low > 0) || (over ? low > v * (1 + over / 100) : low >= v)) continue;
       const lv = state.nearVendor?.houses?.[String(h.id)]?.[String(r.id)];
+      const avg = state.nearVendor?.avg7?.[String(h.id)]?.[String(r.id)] ?? null;  // gain: how far that is over the buyout
       const sum = (f, g) => lv ? lv.filter(f).reduce((a, l) => a + g(l), 0) : null;
-      rows.push({ r, h, v, low, doubt, avg: state.nearVendor?.avg7?.[String(h.id)]?.[String(r.id)] ?? null, diff: v - low, pct: low / v - 1,
+      rows.push({ r, h, v, low, doubt, avg, gain: avg == null ? null : avg / low - 1, diff: v - low, pct: low / v - 1,
         units: sum(l => over ? l[0] <= v * (1 + over / 100) : l[0] < v, l => l[1]),
         under: sum(l => l[0] < v, l => l[1]), profit: sum(l => l[0] < v, l => l[1] * (v - l[0])) });
     }
@@ -2537,13 +2539,16 @@ function renderNearVendor() {
   const el = document.getElementById("near-vendor");
   if (!el) return;
   if (!document.getElementById("nv-q")) {  // built once, so typing keeps its place while the rows redraw
-    el.innerHTML = `<h3 class="panel-head" title="Buy at the lowest buyout and sell to any vendor: no auction cut and no deposit">Near vendor price <span id="nv-count"></span></h3>
+    el.innerHTML = `<h2 class="panel-head" title="Buy at the lowest buyout and sell to any vendor: no auction cut and no deposit">Near vendor price <span id="nv-count"></span></h2>
       <div class="controls"><label>Search <input id="nv-q" type="search" placeholder="Name or type, e.g. sword" autocomplete="off"></label>
-        <label>Show <select id="nv-over">${Object.entries(NV_OVER).map(([o, t]) => `<option value="${o}">${t}</option>`).join("")}</select></label></div>
+        <label>Show <select id="nv-over">${Object.entries(NV_OVER).map(([o, t]) => `<option value="${o}">${t}</option>`).join("")}</select></label>
+        <label>House <select id="nv-house"></select></label>
+        <label title="Shows only items whose 7-day average is at least this far above the lowest buyout now. 50 means a 1g item averages 1g 50s or more. Empty or 0 shows everything. Before the auction house cut">7-day average at least <input id="nv-gain" type="number" min="0" step="5" inputmode="decimal" placeholder="0"> % above buyout</label></div>
       <div class="scroll"><table class="grid" id="near-vendor-table"><thead><tr><th data-nvsort="name">Item</th><th data-nvsort="house">House</th>
         <th class="num" data-nvsort="low" title="The lowest buyout now, for one">Buyout</th><th class="num" data-nvsort="v" title="What any vendor pays you for one">Vendor</th>
         <th class="num" data-nvsort="pct" title="Lowest buyout against the vendor price">vs vendor</th>
-        <th class="num" data-nvsort="avg" title="Average market value in this house over the last 7 days. Until sales build up it mostly reflects what sellers were asking">Avg 7d</th>
+        <th class="num" data-nvsort="avg" title="Average market value in this house over the last 7 days. Days with absurd prices (5+ times the usual) are left out. Until sales build up it mostly reflects what sellers were asking">Avg 7d</th>
+        <th class="num" data-nvsort="gain" title="How far the 7-day average is above (+) or below (−) the lowest buyout now, before the auction house cut">vs buyout</th>
         <th class="num" data-nvsort="units" title="Units listed within the range picked in Show">Units</th>
         <th class="num" data-nvsort="profit" title="Buying every unit listed under the vendor price and selling them all to a vendor">Profit</th></tr></thead><tbody></tbody></table></div>
       <p class="note" id="nv-note"></p>`;
@@ -2553,6 +2558,12 @@ function renderNearVendor() {
       renderNearVendor();
     };
     document.getElementById("nv-q").oninput = renderNearVendor;
+    document.getElementById("nv-house").onchange = renderNearVendor;
+    try { document.getElementById("nv-gain").value = localStorage.getItem("nearVendorGain") || ""; } catch (e) {}
+    document.getElementById("nv-gain").oninput = e => {
+      try { localStorage.setItem("nearVendorGain", e.target.value); } catch (err) {}
+      renderNearVendor();
+    };
     el.addEventListener("click", e => {
       const b = e.target.closest("[data-nv-more]");
       const th = e.target.closest("th[data-nvsort]");
@@ -2566,7 +2577,11 @@ function renderNearVendor() {
   }
   const over = +document.getElementById("nv-over").value;
   const words = document.getElementById("nv-q").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const rows = nearVendorRows(over, document.getElementById("spread-house")?.value || "any").filter(x => nvMatch(x.r, words));
+  const sel = document.getElementById("nv-house"), keep = sel.value;  // lists only the houses chosen at the top right
+  sel.innerHTML = `<option value="any">Every house</option>` + state.houses.map(h => `<option value="${h.id}" title="${esc(houseTitle(h))}">${esc(h.name)}</option>`).join("");
+  sel.value = state.houses.some(h => String(h.id) === keep) ? keep : "any";
+  const gain = Math.max(0, +document.getElementById("nv-gain").value || 0);
+  const rows = nearVendorRows(over, sel.value).filter(x => nvMatch(x.r, words) && (!gain || (x.avg != null && x.avg * 100 >= x.low * (100 + gain))));
   if (state.nvSort) {
     const { key, dir } = state.nvSort, val = x => key === "name" ? x.r.name : key === "house" ? x.h.name : key === "pct" ? Math.abs(x.pct) : x[key];
     rows.sort((a, b) => {
@@ -2581,20 +2596,21 @@ function renderNearVendor() {
     ["same", "Exactly at vendor price", rows.filter(x => !x.doubt && x.diff === 0)],
     ["odd", "Doubtful vendor price", rows.filter(x => x.doubt)]].filter(g => g[2].length);
   const row = x => {
-    const good = x.diff > 0 && !x.doubt, gain = x.profit > 0 && !x.doubt;
+    const good = x.diff > 0 && !x.doubt, pays = x.profit > 0 && !x.doubt;
     return `<tr data-id="${x.r.id}"${x.doubt ? ` class="illiquid" title="${esc(NV_DOUBT_TIP)}"` : ""}><td>${itemCell(x.r)}${x.doubt ? ` <span class="call bad">Check price</span>` : ""}</td><td>${swatch(x.h)}${esc(x.h.name)}</td>
       <td class="num">${money(x.low)}</td><td class="num">${money(x.v)}</td>
       <td class="num ${good ? "good" : "dim"}" title="${esc(x.diff ? `${moneyText(Math.abs(x.diff))} ${x.diff > 0 ? "below" : "above"} the vendor price, each` : "Same as the vendor price")}">${x.diff ? `${Math.abs(x.pct) < 0.01 ? "&lt;1" : (Math.abs(x.pct) * 100).toFixed(0)}% ${x.diff > 0 ? "below" : "above"}` : "same"}</td>
       <td class="num">${x.avg == null ? `<span class="dim">–</span>` : money(x.avg)}</td>
+      <td class="num ${x.gain > 0 ? "good" : "dim"}">${x.gain == null ? "–" : `${x.gain > 0 ? "+" : x.gain < 0 ? "−" : ""}${Math.floor(Math.abs(x.gain) * 100 + 1e-9).toLocaleString()}%`}</td>
       <td class="num">${x.units == null ? `<span class="dim">–</span>` : x.units.toLocaleString()}</td>
-      <td class="num ${gain ? "good" : "dim"}"${gain ? ` title="${esc(`${x.under.toLocaleString()} units listed under the vendor price`)}"` : ""}>${gain ? `+${money(x.profit)}` : "–"}</td></tr>`;
+      <td class="num ${pays ? "good" : "dim"}"${pays ? ` title="${esc(`${x.under.toLocaleString()} units listed under the vendor price`)}"` : ""}>${pays ? `+${money(x.profit)}` : "–"}</td></tr>`;
   };
   document.getElementById("nv-count").textContent = groups.map(([k, , g]) => `${g.length.toLocaleString()} ${{ below: "below", over: "above", same: "at vendor price", odd: "doubtful" }[k]}`).join(" · ");
   document.querySelector("#near-vendor-table tbody").innerHTML = groups.map(([k, name, g]) => {
     const max = state.nvAll?.[k] ? NV_LONG : NV_SHORT;
-    return `<tr class="nv-group"><th colspan="8" scope="colgroup">${name} <span class="dim">${g.length > max ? `first ${max} of ${g.length.toLocaleString()}` : g.length.toLocaleString()}</span>${
+    return `<tr class="nv-group"><th colspan="9" scope="colgroup">${name} <span class="dim">${g.length > max ? `first ${max} of ${g.length.toLocaleString()}` : g.length.toLocaleString()}</span>${
       g.length > max ? state.nvAll?.[k] ? ` <span class="dim">· search to narrow it down</span>` : ` <button type="button" class="fk" data-nv-more="${k}">Show ${g.length > NV_LONG ? NV_LONG : "all"}</button>` : ""}</th></tr>` + g.slice(0, max).map(row).join("");
-  }).join("") || `<tr><td colspan="8" class="dim">${words.length ? "No items near vendor price match that search." : "Nothing listed near vendor price in these houses right now."}</td></tr>`;
+  }).join("") || `<tr><td colspan="9" class="dim">${words.length || gain ? "No items near vendor price match these filters." : "Nothing listed near vendor price in these houses right now."}</td></tr>`;
   document.getElementById("nv-note").innerHTML = `Vendor prices are known for ${Object.keys(state.vendor || {}).length.toLocaleString()} items so far; each hourly update looks up more. Cheap listings go fast, so check the price in game first.${
     rows.some(x => x.doubt) ? " <b>Check price</b>: lots sit unsold far under the listed vendor price, so that price is probably wrong. Test with one first." : ""}`;
 }
@@ -4305,7 +4321,7 @@ function showView(btn) {
   if (btn.dataset.view !== state.view) statsPage(btn);
   tabButtons.forEach(x => x.setAttribute("aria-selected", x === btn));
   document.querySelectorAll("#mbar [data-mview]").forEach(x => x.setAttribute("aria-current", x.dataset.mview === btn.dataset.view ||
-    (x.dataset.mview === "more" && ["gaps", "craft", "invest", "sectors"].includes(btn.dataset.view)) ? "page" : "false"));
+    (x.dataset.mview === "more" && ["gaps", "craft", "invest", "sectors", "vendor"].includes(btn.dataset.view)) ? "page" : "false"));
   const more = document.getElementById("mbar-more");
   if (more) more.hidden = true;
   state.view = btn.dataset.view;
@@ -4315,6 +4331,7 @@ function showView(btn) {
   if (btn.dataset.view === "invest") renderInvest();
   if (btn.dataset.view === "craft") renderCraft();
   if (btn.dataset.view === "flips") renderSpreads();
+  if (btn.dataset.view === "vendor") renderNearVendor();
   if (btn.dataset.view === "sectors") renderSectors();
   if (btn.dataset.view === "trades") renderTrades();
   if (btn.dataset.view === "news") renderNews();
@@ -4331,7 +4348,7 @@ document.getElementById("mbar")?.addEventListener("click", e => {
   if (tab) { showView(tab); window.scrollTo({ top: 0 }); }
 });
 document.addEventListener("keydown", e => {
-  // F1–F8 by tab name; W folds or opens the watchlist sidebar, P the portfolio.
+  // F1–F9 by tab name; W folds or opens the watchlist sidebar, P the portfolio.
   const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName);
   if ((e.key === "w" || e.key === "W") && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !document.getElementById("detail").open) {
     e.preventDefault(); document.getElementById("watch-toggle").click(); return;
@@ -4340,7 +4357,7 @@ document.addEventListener("keydown", e => {
     && !document.getElementById("port-side").hidden) {
     e.preventDefault(); document.getElementById("port-toggle").click(); return;
   }
-  const view = { F1: "news", F2: "prices", F3: "flips", F4: "gaps", F5: "craft", F6: "invest", F7: "sectors", F8: "trades" }[e.key];
+  const view = { F1: "news", F2: "prices", F3: "flips", F4: "gaps", F5: "craft", F6: "invest", F7: "sectors", F8: "trades", F9: "vendor" }[e.key];
   const tab = view && [...tabButtons].find(b => b.dataset.view === view);
   if (tab && !document.getElementById("detail").open) { e.preventDefault(); showView(tab); return; }
   if (e.key === "/" && !typing) {
@@ -4583,7 +4600,7 @@ document.getElementById("house-menu").addEventListener("change", e => {
 // clicking a header: again to reverse, an arrow shows which way. The sort sticks when the table
 // redraws (new hour, house change), by table and column name.
 const TSORT = new Map();
-const OWN_SORT = "#price-table, #gap-table, #sec-table";
+const OWN_SORT = "#near-vendor-table, #price-table, #gap-table, #sec-table";
 function tableKey(t) {
   const host = t.id || t.closest("[id]")?.id || "";
   return `${host}|${t.className}`;

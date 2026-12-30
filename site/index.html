@@ -40,6 +40,7 @@
     <button class="fk" role="tab" data-view="invest" aria-selected="false"><b>F6</b>Invest</button>
     <button class="fk" role="tab" data-view="sectors" aria-selected="false"><b>F7</b>Sectors</button>
     <button class="fk" role="tab" data-view="trades" aria-selected="false"><b>F8</b>Trades</button>
+    <button class="fk" role="tab" data-view="vendor" aria-selected="false"><b>F9</b>Near vendor</button>
     <span class="spacer"></span>
     <label class="realm" title="Region and ruleset the prices come from">Market <select id="realm"><option>US · PvP</option></select></label>
     <details class="house-pick" id="house-pick"><summary title="Auction houses shown on every tab">Houses <b id="house-sum">All</b></summary><div class="house-menu" id="house-menu" role="group" aria-label="Houses shown"></div></details>
@@ -148,7 +149,6 @@
           <li><details><summary><b>Hide illiquid</b> drops Deposits, Spiking and Illiquid rows.</summary>
             <p>Deposits: loses money once they count. Spiking: undercuts whose market value is up 30%+ in a week, which mostly fell back. Illiquid: under 50% sell-through, or under 100 sold a day (1 for gear). Items need sales in the last week to count.</p></details></li>
         </ul>
-        <div id="near-vendor" class="engine-buys"></div>
         <div id="engine-buys" class="engine-buys"></div>
         <h3 class="panel-head" id="spread-signals">Signal flips <span>lone snipes, dips, undercuts, bids</span></h3>
         <div class="scroll">
@@ -157,6 +157,10 @@
             <tbody></tbody>
           </table>
         </div>
+      </section>
+
+      <section id="view-vendor" class="view panel" hidden>
+        <div id="near-vendor"></div>
       </section>
 
       <section id="view-gaps" class="view panel" hidden>
@@ -496,6 +500,7 @@
     <div class="mbar-more" id="mbar-more" hidden>
       <button type="button" data-mview="gaps">Faction gaps</button><button type="button" data-mview="craft">Crafting</button>
       <button type="button" data-mview="invest">Invest</button><button type="button" data-mview="sectors">Sectors</button>
+      <button type="button" data-mview="vendor">Near vendor</button>
     </div>
     <button type="button" data-mview="news" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h13v14H5a1 1 0 0 1-1-1zM17 9h3v9a1 1 0 0 1-1 1h-2M7 8h7M7 12h7M7 16h4"/></svg>News</button>
     <button type="button" data-mview="prices"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M10 20V4M15 20v-7M20 20V8"/></svg>Prices</button>
@@ -505,7 +510,7 @@
   </nav>
   <footer>
     Data from Blizzard's Game Data API, scanned about hourly. Names, tooltips and suffix names for items missing from Blizzard's item data: <a href="https://umbralmarket.com/forever">Data by Umbral Market</a>. Per-house sales for tracked items until then: <a href="https://www.wowauctions.net/">Prices: WoWAuctions.net</a>. Market value = recent sale prices blended with the cheapest 15% of listed units, weighted by how much sold (hover ⓘ next to Price). Forever's auction endpoints are undocumented and may change.
-    Keys: <kbd>/</kbd> search · <kbd>F1</kbd>–<kbd>F8</kbd> views · <kbd>W</kbd> watchlist · <kbd>P</kbd> portfolio · <kbd>Esc</kbd> close.
+    Keys: <kbd>/</kbd> search · <kbd>F1</kbd>–<kbd>F9</kbd> views · <kbd>W</kbd> watchlist · <kbd>P</kbd> portfolio · <kbd>Esc</kbd> close.
   </footer>
   <script src="sync.js?v=dev"></script>
   <script src="trades.js?v=dev"></script>
