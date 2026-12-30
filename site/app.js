@@ -28,7 +28,7 @@ async function getJSON(path) {
 
 // Every file the tables are built from, fetched together. Optional ones come back null when missing.
 async function fetchCore() {
-  const [meta, latest, items, trends, invest, market, retailLaunches, variants, liquidity, spreads, gapLad, vendor, flipFills] = await Promise.all([
+  const [meta, latest, items, trends, invest, market, retailLaunches, variants, liquidity, spreads, gapLad, vendor, flipFills, nearVendor] = await Promise.all([
     getJSON("data/meta.json"), getJSON("data/latest.json"), getJSON("data/items.json"),
     getJSON("data/trends.json").catch(() => null), // optional: written by newer collector runs
     getJSON("data/invest.json").catch(() => null),  // optional: investment signals
@@ -40,13 +40,15 @@ async function fetchCore() {
     getJSON("data/gaps.json").catch(() => null),  // optional: cheap listings per house, for "how many to buy"
     getJSON("data/vendor.json").catch(() => null),  // optional: vendor sell prices, for deposits
     getJSON("data/flip_fills.json").catch(() => null),  // optional: flip backtest re-scored without expiries
+    getJSON("data/near_vendor.json").catch(() => null),  // optional: units listed near vendor price
   ]);
-  return { meta, latest, items, trends, invest, market, retailLaunches, variants, liquidity, spreads, gapLad, vendor, flipFills };
+  return { meta, latest, items, trends, invest, market, retailLaunches, variants, liquidity, spreads, gapLad, vendor, flipFills, nearVendor };
 }
 // Put fetched data into state and build the item rows (state.rowsAll).
 function applyCore(d) {
   state.vendor = d.vendor || {};
   state.flipFills = d.flipFills;
+  state.nearVendor = d.nearVendor;
   state.spreads = d.spreads;
   state.gapLad = d.gapLad;
   state.variants = d.variants;
@@ -2369,6 +2371,7 @@ function fillSpreadHouse() {
 }
 const SPREAD_SIGNALS = { all: () => true, snipe: g => g.kind === "snipe", dip1: g => g.kind === "dip" && g.first, dip: g => g.kind === "dip" && !g.first, under: g => g.kind === "under", bid: g => g.kind === "bid" };
 function renderSpreads() {
+  renderNearVendor();
   renderEngineBuys();
   const side = document.getElementById("side-flips");
   buyWindow(document.getElementById("flip-window"), "flip");
@@ -2484,6 +2487,73 @@ function renderEnginePanel(id) {
     ${(sh => sh ? `<p class="note warn">Reset after a hotfix: ${esc(shockText(sh))}. The engine reads this item only from then on, with wider ranges for a week${(sh[4] || []).length ? `; no buy calls yet in ${esc(sh[4].map(h => state.allHouses.find(x => x.id === h)?.name || h).join(", "))}` : ""}.</p>` : "")(engineShock(baseOf(id)))}
     <p class="note">Settled prices, not the lowest listing: the 10th-percentile buyout over the day ending 1 or 3 days out.${engineBiasText()} Forecast from the ${state.engine.hour ? new Date(state.engine.hour * 3600e3).toLocaleString([], { hour: "numeric", minute: "2-digit", month: "short", day: "numeric" }) : "latest"} scan.</p>`;
 }
+// F3's Near vendor price list: items whose lowest buyout is under, at or a little over what a vendor pays. Bought
+// under it, they sell to a vendor at a sure profit (no cut, no deposit); just over it, the vendor price limits the loss.
+// Units come from near_vendor.json (collector/vendor.py near): every listing up to 25% over the vendor price.
+const NV_OVER = { "0": "Below vendor only", "5": "Up to 5% over", "10": "Up to 10% over", "25": "Up to 25% over" };
+function nvOver() {
+  let k = null;
+  try { k = localStorage.getItem("nearVendorOver"); } catch (e) {}
+  return k in NV_OVER ? k : "10";
+}
+// A vendor price to distrust: 20+ units sit unsold in one house at half of it or less. Real bargains like that are
+// bought within minutes, so the listed price is likely wrong or vendors refuse the item (Dec 2026: Bottled Screams
+// said 2g 50s with thousands listed near 50s; it was 50s). Known wrong ones are fixed in vendor.py CORRECTIONS.
+const NV_DOUBT_TIP = "Many units sit unsold at half this vendor price or less, so the price is probably wrong or vendors won't buy it. Sell one to a vendor to check before buying more";
+function vendorDoubt(id, per) {
+  const v = state.vendor?.[String(baseOf(id))];
+  return v > 0 && state.allHouses.some(h => {
+    const lv = state.nearVendor?.houses?.[String(h.id)]?.[String(id)], p = per[h.idx];
+    return lv ? lv.filter(l => l[0] <= v / 2).reduce((a, l) => a + l[1], 0) >= 20 : !!p && p[2] <= v / 2 && p[3] >= 20;
+  });
+}
+function nearVendorRows(over, pick) {
+  const rows = [];
+  for (const r of state.rows) {
+    const v = state.vendor?.[String(baseOf(r.id))];
+    if (!(v > 0)) continue;
+    const doubt = vendorDoubt(r.id, r.per);
+    for (const h of state.houses) {
+      const low = r.per[h.idx]?.[0];
+      if ((pick !== "any" && String(h.id) !== pick) || !(low > 0) || (over ? low > v * (1 + over / 100) : low >= v)) continue;
+      const lv = state.nearVendor?.houses?.[String(h.id)]?.[String(r.id)];
+      const sum = (f, g) => lv ? lv.filter(f).reduce((a, l) => a + g(l), 0) : null;
+      rows.push({ r, h, v, low, doubt, diff: v - low, pct: low / v - 1,
+        units: sum(l => over ? l[0] <= v * (1 + over / 100) : l[0] < v, l => l[1]),
+        under: sum(l => l[0] < v, l => l[1]), profit: sum(l => l[0] < v, l => l[1] * (v - l[0])) });
+    }
+  }
+  // Under vendor price first, most total profit on top; then the rest, closest to it first; doubtful prices last.
+  return rows.sort((a, b) => a.doubt - b.doubt || (b.diff > 0) - (a.diff > 0) || (a.diff > 0 ? (b.profit ?? b.diff) - (a.profit ?? a.diff) : a.pct - b.pct));
+}
+function renderNearVendor() {
+  const el = document.getElementById("near-vendor");
+  if (!el) return;
+  const k = nvOver(), rows = nearVendorRows(+k, document.getElementById("spread-house")?.value || "any");
+  const sure = rows.filter(x => !x.doubt), below = sure.filter(x => x.diff > 0).length, odd = rows.length - sure.length;
+  el.innerHTML = `<h3 class="panel-head" title="Buy at the lowest buyout and sell to any vendor: no auction cut and no deposit">Near vendor price <span>${below} below · ${sure.length - below} at or just over${odd ? ` · ${odd} doubtful` : ""}</span></h3>
+    <div class="controls"><label>Show <select id="nv-over">${Object.entries(NV_OVER).map(([o, t]) => `<option value="${o}"${o === k ? " selected" : ""}>${t}</option>`).join("")}</select></label></div>
+    <div class="scroll"><table class="grid" id="near-vendor-table"><thead><tr><th>Item</th><th>House</th>
+      <th class="num" title="The lowest buyout now, for one">Buyout</th><th class="num" title="What any vendor pays you for one">Vendor pays</th>
+      <th class="num" title="Vendor price minus the lowest buyout, for one">Difference</th><th class="num" title="Lowest buyout against the vendor price">vs vendor</th>
+      <th class="num" title="Units listed within the range picked in Show">Units</th>
+      <th class="num" title="Buying every unit listed under the vendor price and selling them all to a vendor">Profit</th></tr></thead><tbody>
+      ${rows.slice(0, state.nvAll ? 500 : 20).map(x => `<tr data-id="${x.r.id}"${x.doubt ? ` class="illiquid" title="${esc(NV_DOUBT_TIP)}"` : ""}><td>${itemCell(x.r)}${x.doubt ? ` <span class="call bad">Check price</span>` : ""}</td><td>${swatch(x.h)}${esc(x.h.name)}</td>
+        <td class="num">${money(x.low)}</td><td class="num">${money(x.v)}</td>
+        <td class="num ${x.diff > 0 && !x.doubt ? "good" : "dim"}">${x.diff > 0 ? "+" : x.diff < 0 ? "−" : ""}${money(Math.abs(x.diff))}</td>
+        <td class="num ${x.diff > 0 && !x.doubt ? "good" : "dim"}">${x.diff ? `${Math.abs(x.pct) < 0.01 ? "&lt;1" : (Math.abs(x.pct) * 100).toFixed(0)}% ${x.diff > 0 ? "below" : "over"}` : "same"}</td>
+        <td class="num">${x.units == null ? `<span class="dim">–</span>` : x.units.toLocaleString()}</td>
+        <td class="num ${x.profit > 0 && !x.doubt ? "good" : "dim"}"${x.profit > 0 && !x.doubt ? ` title="${esc(`${x.under.toLocaleString()} units listed under the vendor price`)}"` : ""}>${x.profit > 0 && !x.doubt ? `+${money(x.profit)}` : "–"}</td></tr>`).join("") ||
+        `<tr><td colspan="8" class="dim">Nothing listed near vendor price in these houses right now.</td></tr>`}</tbody></table></div>
+    ${rows.length > 20 && !state.nvAll ? `<button type="button" class="fk" id="nv-more">Show all ${rows.length}</button>` : ""}
+    <p class="note">Vendor prices are known for ${Object.keys(state.vendor || {}).length.toLocaleString()} items so far; each hourly update looks up more. Cheap listings go fast, so check the price in game first.${odd ? " <b>Check price</b>: lots sit unsold far under the listed vendor price, so that price is probably wrong. Test with one first." : ""}</p>`;
+  document.getElementById("nv-over").onchange = e => {
+    try { localStorage.setItem("nearVendorOver", e.target.value); } catch (err) {}
+    renderNearVendor();
+  };
+  const more = document.getElementById("nv-more");
+  if (more) more.onclick = () => { state.nvAll = true; renderNearVendor(); };
+}
 function renderEngineBuys() {
   const el = document.getElementById("engine-buys");
   if (!el) return;
@@ -2565,7 +2635,7 @@ function vendorLine(id, r) {
   if (v == null) return `<div class="meta vendor-line">Vendor price <span class="dim" title="Vendor prices are looked up a few hundred items per hourly update, most-listed first">not looked up yet</span></div>`;
   if (!v) return `<div class="meta vendor-line">Vendors don't buy this item</div>`;
   const under = state.houses.filter(h => r.per[h.idx] && r.per[h.idx][0] > 0 && r.per[h.idx][0] < v);
-  return `<div class="meta vendor-line" title="What any vendor pays you for one">Vendor pays <b>${money(v)}</b> each${under.map(h =>
+  return `<div class="meta vendor-line" title="What any vendor pays you for one">Vendor pays <b>${money(v)}</b> each${vendorDoubt(id, r.per) ? ` · <span class="loss" title="${esc(NV_DOUBT_TIP)}">probably wrong, test with one first</span>` : under.map(h =>
     ` · <span class="good" title="${esc(`Lowest buyout ${moneyText(r.per[h.idx][0])}: buy it and sell it to a vendor`)}">${esc(h.name)} lowest buyout is ${money(v - r.per[h.idx][0])} below vendor</span>`).join("")}</div>`;
 }
 

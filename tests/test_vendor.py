@@ -21,10 +21,18 @@ class Vendor(unittest.TestCase):
         self.assertEqual(prices, {"3": 7, "2": 40, "1": 0})
         self.assertEqual(waits, [0.4])
 
+    def test_near_keeps_levels_up_to_a_quarter_over(self):
+        hist = {0: {"5": {"113": {"l": [[80, 3, 1], [100, 2, 1], [125, 4, 2], [126, 9, 1]]}, "110": {"l": [[200, 1, 1]]}},
+                    "6": {"113": {"l": [[1, 5, 1]]}}, "7": {"113": {"l": [[1, 5, 1]]}}, "8": {"113": {}}}}
+        vhist = {0: {"5:12": {"110": {"l": [[90, 1, 1]]}}}}
+        out = vendor.near({"5": 100, "6": 0, "8": 50}, [hist, vhist], [113, 110])   # 6: no sell price, 7: unknown
+        self.assertEqual(out, {"113": {"5": [[80, 3], [100, 2], [125, 4]]}, "110": {"5:12": [[90, 1]]}})
+
     def test_seed_loads_and_live_wins(self):
         p = vendor.with_seed({"2589": 99})
         self.assertEqual(p["2589"], 99)
         self.assertGreater(len(p), 1000)
+        self.assertEqual(vendor.with_seed({"273131": 25000})["273131"], 5000)  # a known wrong price is corrected
 
 
 if __name__ == "__main__":
