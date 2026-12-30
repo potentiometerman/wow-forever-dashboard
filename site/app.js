@@ -4300,8 +4300,8 @@ document.addEventListener("keydown", e => {
   const view = { F1: "news", F2: "prices", F3: "flips", F4: "gaps", F5: "craft", F6: "invest", F7: "sectors", F8: "trades" }[e.key];
   const tab = view && [...tabButtons].find(b => b.dataset.view === view);
   if (tab && !document.getElementById("detail").open) { e.preventDefault(); showView(tab); return; }
-  if (e.key === "/" && !typing && !document.getElementById("detail").open) {
-    e.preventDefault(); document.getElementById("search").focus();
+  if (e.key === "/" && !typing) {
+    e.preventDefault(); document.getElementById(document.getElementById("detail").open ? "detail-search" : "search").focus();
   }
 });
 document.getElementById("search").addEventListener("input", () => { state.shown = 100; renderPrices(); });
@@ -4312,9 +4312,8 @@ document.getElementById("search").addEventListener("input", () => { state.shown 
 // the start of a word in the name (so "rod fiery" finds "Aboriginal Rod of Fiery Wrath"), names starting
 // with the text come first, then by units listed. A last line counts the matches that did not fit.
 // Arrow keys move, Enter opens the item window, Esc closes the list. Typing still filters the table.
-const acInput = document.getElementById("search"), acList = document.getElementById("search-list");
 const AC_MAX = 12;
-let acItems = [], acActive = -1, acMore = 0;
+let acMore = 0;
 function acRank(r, q, words) {
   const n = r.name.toLowerCase(), id = String(r.id);
   if (id === q) return 0;
@@ -4353,49 +4352,57 @@ function acPrice(r) {
   if (!listed.length) return "–";
   return `<span class="dim">mkt</span> ${money(listed[0][0])} <span class="dim">${esc(listed[0][1].name[0])}</span>`;
 }
-function acRender() {
-  acItems = acMatches(acInput.value);
-  acActive = acItems.length ? 0 : -1;
-  if (!acItems.length) return acClose(acInput.value.trim() ? `<li class="ac-empty" role="presentation">No items match.</li>` : "");
-  acList.innerHTML = acItems.map((r, i) => {
-    const icon = r.icon ? `<img src="${esc(r.icon)}" alt="" loading="lazy">` : `<span class="noicon"></span>`;
-    return `<li id="ac-${i}" role="option" data-ac="${r.id}" aria-selected="${i === acActive}">
-      ${icon}<span class="ac-name q-${esc(r.quality)}" title="${esc(r.name)}">${esc(r.name)}${acWhere(r)}</span><span class="dim">${isVariant(r.id) ? (r.bonus ? `${r.base}·${r.bonus}` : r.base) : r.id}</span>
-      <span class="ac-price" title="Lowest market value across houses (not the cheapest listing)">${acPrice(r)}</span>
-      <span class="dim ac-qty">${(r.elsewhere || r).units.toLocaleString()}</span></li>`;
-  }).join("") + (acMore ? `<li class="ac-empty" role="presentation">${acMore.toLocaleString()} more ${acMore === 1 ? "match" : "matches"}. Type more of the name, or see them all in the table.</li>` : "");
-  acList.hidden = false;
-  acInput.setAttribute("aria-expanded", "true");
-  acInput.setAttribute("aria-activedescendant", "ac-0");
+// Wires a search box to its dropdown: the one in the page header and the one at the top of the item window.
+// tail: how the "more matches" line ends. clear: empty the box once an item is picked.
+function acWire(input, list, { tail = "", clear = false } = {}) {
+  let acItems = [], acActive = -1;
+  function acRender() {
+    acItems = acMatches(input.value);
+    acActive = acItems.length ? 0 : -1;
+    if (!acItems.length) return acClose(input.value.trim() ? `<li class="ac-empty" role="presentation">No items match.</li>` : "");
+    list.innerHTML = acItems.map((r, i) => {
+      const icon = r.icon ? `<img src="${esc(r.icon)}" alt="" loading="lazy">` : `<span class="noicon"></span>`;
+      return `<li id="${list.id}-${i}" role="option" data-ac="${r.id}" aria-selected="${i === acActive}">
+        ${icon}<span class="ac-name q-${esc(r.quality)}" title="${esc(r.name)}">${esc(r.name)}${acWhere(r)}</span><span class="dim">${isVariant(r.id) ? (r.bonus ? `${r.base}·${r.bonus}` : r.base) : r.id}</span>
+        <span class="ac-price" title="Lowest market value across houses (not the cheapest listing)">${acPrice(r)}</span>
+        <span class="dim ac-qty">${(r.elsewhere || r).units.toLocaleString()}</span></li>`;
+    }).join("") + (acMore ? `<li class="ac-empty" role="presentation">${acMore.toLocaleString()} more ${acMore === 1 ? "match" : "matches"}. Type more of the name${tail}.</li>` : "");
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    input.setAttribute("aria-activedescendant", `${list.id}-0`);
+  }
+  function acClose(msg = "") {
+    list.innerHTML = msg;
+    list.hidden = !msg;
+    input.setAttribute("aria-expanded", msg ? "true" : "false");
+    input.removeAttribute("aria-activedescendant");
+  }
+  function acMove(d) {
+    if (!acItems.length) return;
+    acActive = (acActive + d + acItems.length) % acItems.length;
+    list.querySelectorAll("[role=option]").forEach((li, i) => li.setAttribute("aria-selected", i === acActive));
+    list.children[acActive].scrollIntoView({ block: "nearest" });
+    input.setAttribute("aria-activedescendant", `${list.id}-${acActive}`);
+  }
+  function acPick(id) { acClose(); input.blur(); if (clear) input.value = ""; openDetail(id); }
+  input.addEventListener("input", acRender);
+  input.addEventListener("focus", () => { if (input.value.trim()) acRender(); });
+  input.addEventListener("blur", () => setTimeout(() => acClose(), 120));
+  input.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown") { e.preventDefault(); list.hidden ? acRender() : acMove(1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); acMove(-1); }
+    else if (e.key === "Enter" && acActive >= 0 && !list.hidden) { e.preventDefault(); acPick(acItems[acActive].id); }
+    else if (e.key === "Escape" && !list.hidden) { e.preventDefault(); e.stopPropagation(); acClose(); }
+  });
+  // mousedown, not click: picking must happen before the input's blur closes the list.
+  list.addEventListener("mousedown", e => {
+    const li = e.target.closest("[data-ac]");
+    if (li) { e.preventDefault(); acPick(toId(li.dataset.ac)); }
+  });
 }
-function acClose(msg = "") {
-  acList.innerHTML = msg;
-  acList.hidden = !msg;
-  acInput.setAttribute("aria-expanded", msg ? "true" : "false");
-  acInput.removeAttribute("aria-activedescendant");
-}
-function acMove(d) {
-  if (!acItems.length) return;
-  acActive = (acActive + d + acItems.length) % acItems.length;
-  acList.querySelectorAll("[role=option]").forEach((li, i) => li.setAttribute("aria-selected", i === acActive));
-  acList.children[acActive].scrollIntoView({ block: "nearest" });
-  acInput.setAttribute("aria-activedescendant", `ac-${acActive}`);
-}
-function acPick(id) { acClose(); acInput.blur(); openDetail(id); }
-acInput.addEventListener("input", acRender);
-acInput.addEventListener("focus", () => { if (acInput.value.trim()) acRender(); });
-acInput.addEventListener("blur", () => setTimeout(() => acClose(), 120));
-acInput.addEventListener("keydown", e => {
-  if (e.key === "ArrowDown") { e.preventDefault(); acList.hidden ? acRender() : acMove(1); }
-  else if (e.key === "ArrowUp") { e.preventDefault(); acMove(-1); }
-  else if (e.key === "Enter" && acActive >= 0 && !acList.hidden) { e.preventDefault(); acPick(acItems[acActive].id); }
-  else if (e.key === "Escape" && !acList.hidden) { e.preventDefault(); e.stopPropagation(); acClose(); }
-});
-// mousedown, not click: picking must happen before the input's blur closes the list.
-acList.addEventListener("mousedown", e => {
-  const li = e.target.closest("[data-ac]");
-  if (li) { e.preventDefault(); acPick(toId(li.dataset.ac)); }
-});
+acWire(document.getElementById("search"), document.getElementById("search-list"), { tail: ", or see them all in the table" });
+acWire(document.getElementById("detail-search"), document.getElementById("detail-search-list"), { clear: true });
+document.getElementById("detail").addEventListener("close", () => { document.getElementById("detail-search").value = ""; });
 document.getElementById("metric").value = String(state.metric);
 document.getElementById("metric").addEventListener("change", e => { state.metric = +e.target.value; localStorage.setItem("metric", e.target.value); renderPrices(); renderWatch(); });
 document.getElementById("more").onclick = () => { state.shown += 200; renderPrices(); };

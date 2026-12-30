@@ -397,8 +397,17 @@
   <dialog id="detail" aria-labelledby="detail-title">
     <div class="detail-bar">
       <span class="brand">WF·AH</span>
-      <span class="dim">ITEM DETAIL</span>
-      <form method="dialog"><button class="fk" aria-label="Close"><b>ESC</b>Back</button></form>
+      <span class="dim detail-cap">ITEM DETAIL</span>
+      <div class="cmd detail-search" role="search">
+        <label for="detail-search" class="cmd-icon" aria-label="Search for another item"><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="M14 14l4 4"/></svg></label>
+        <div class="ac-wrap">
+          <input id="detail-search" type="search" placeholder="Search another item…" autocomplete="off"
+            role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="detail-search-list">
+          <kbd class="cmd-kbd" aria-hidden="true">/</kbd>
+          <ul id="detail-search-list" class="ac" role="listbox" aria-label="Matching items" hidden></ul>
+        </div>
+      </div>
+      <form method="dialog"><button class="fk" autofocus aria-label="Close"><b>ESC</b>Back</button></form>
     </div>
     <div class="detail-body" id="detail-body"></div>
   </dialog>
